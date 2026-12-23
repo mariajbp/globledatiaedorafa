@@ -2,7 +2,7 @@
 
 A daily geography game: find the mystery country and the mystery capital in as few guesses as you can. The closer your guess, the redder it gets on the globe.
 
-The name is Portuguese for "the globle of auntie and Rafa". It is inspired by [Globle](https://globle-game.com).
+It is inspired by [Globle](https://globle-game.com).
 
 ## Who it's for
 
