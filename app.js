@@ -1,0 +1,398 @@
+import { players } from './config.js';
+import { answerIndex, dayKey, dayWinner, distance, modeOf, normalize, period, summary } from './game.js';
+import { capitals } from './data/capitals.js';
+import { geoDistance } from './vendor/geo.js';
+import { browserStore, cloudReady, cloudStore } from './store.js';
+import { createGlobe } from './globe.js';
+import { text } from './text.js';
+
+const app = document.getElementById('app');
+const world = fetch('data/world.json').then(r => { if (!r.ok) throw new Error(`Map: ${r.status}`); return r.json(); });
+world.catch(() => {}); // shown when a game starts
+
+// Who is playing: { id, lang, store }. Guests are always in English and never touch the database.
+let me, globe, screen = 0;
+let mode = 'countries'; // or 'capitals'
+const t = () => text[me.lang];
+const rivals = Object.keys(players);
+const LANG = 'globledatiaedorafa:lang';
+
+// Star with 10 points, also used to crop the photos
+document.documentElement.style.setProperty('--star-points', Array.from({ length: 20 }, (_, i) => {
+  const r = i % 2 ? 38 : 50, a = (i * Math.PI) / 10;
+  return `${(50 + r * Math.sin(a)).toFixed(2)}% ${(50 - r * Math.cos(a)).toFixed(2)}%`;
+}).join(','));
+
+// Tiny element builder: text is always set as text, never as HTML
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else if (v === true) node.setAttribute(k, '');
+    else if (v !== false && v != null) node.setAttribute(k, v);
+  }
+  node.append(...children.flat().filter(c => c != null && c !== false));
+  return node;
+}
+const logo = tag => el(tag, { class: 'logo', 'aria-label': 'globledatiaedorafa' }, ['globle', 'da', 'tia', 'edo', 'rafa'].map(w => el('i', { 'aria-hidden': 'true' }, w)));
+
+// Replaces the page. Returns a check that tells late answers whether their screen is still open.
+function open(lang, ...content) {
+  globe?.destroy();
+  globe = undefined;
+  document.documentElement.lang = lang;
+  app.replaceChildren(...content);
+  scrollTo(0, 0);
+  const mine = ++screen;
+  return () => mine === screen;
+}
+
+/* ---------- Login (always English) ---------- */
+
+function login() {
+  me = undefined;
+  mode = 'countries';
+  const star = id => {
+    const p = players[id];
+    return el('button', { class: `player ${id}`, onclick: () => choose(id) },
+      el('div', { class: 'star' },
+        el('span', { 'aria-hidden': 'true' }, p.name[0]),
+        el('img', { src: p.photo, alt: '', onerror: e => e.target.remove() })),
+      el('b', {}, p.name));
+  };
+  open('en', el('div', { class: 'login' },
+    logo('h1'),
+    el('h2', {}, 'Who’s playing?'),
+    el('div', { class: 'stars' }, rivals.map(star)),
+    el('button', { class: 'guest', onclick: () => enter('guest') }, 'Play as guest'),
+    !cloudReady && el('p', { class: 'preview' }, 'Preview mode: Firebase isn’t connected yet, so there are no passwords and scores stay in this browser.')));
+}
+
+async function choose(id) {
+  if (!cloudReady) return enter(id);
+  const here = screen;
+  let signedIn;
+  try { signedIn = await cloudStore.current(); } catch { /* the password form will show the problem */ }
+  if (here !== screen || document.querySelector('dialog')) return;
+  if (signedIn === id) return enter(id);
+
+  const input = el('input', { type: 'password', autocomplete: 'current-password', required: true });
+  const error = el('p', { class: 'error', role: 'alert' });
+  const go = el('button', { class: 'btn' }, 'Play');
+  const dialog = el('dialog', { 'aria-labelledby': 'who', onclose: () => dialog.remove() },
+    el('form', {
+      onsubmit: async e => {
+        e.preventDefault();
+        go.disabled = true;
+        error.textContent = '';
+        try {
+          await cloudStore.signIn(id, input.value);
+          if (dialog.isConnected) enter(id);
+        } catch (err) {
+          console.error(err);
+          error.textContent = /credential|password|user-not-found/.test(err.code) ? 'Wrong password. Try again.'
+            : err.code === 'auth/too-many-requests' ? 'Too many tries. Wait a few minutes.'
+            : 'Couldn’t sign in. Check your connection.';
+          input.select();
+        }
+        go.disabled = false;
+      },
+    },
+    el('h2', { id: 'who' }, `Hi ${players[id].name}!`),
+    el('input', { type: 'text', autocomplete: 'username', value: id, hidden: true, readonly: true }),
+    el('label', {}, 'Password', input), error,
+    el('div', { class: 'row' }, go, el('button', { class: 'btn plain', type: 'button', onclick: () => dialog.close() }, 'Back'))));
+  app.append(dialog);
+  dialog.showModal();
+  input.focus();
+}
+
+function enter(id) {
+  const guest = id === 'guest';
+  me = {
+    id, guest,
+    lang: guest ? 'en' : localStorage.getItem(`${LANG}:${id}`) ?? players[id].lang,
+    store: guest || !cloudReady ? browserStore : cloudStore,
+  };
+  play();
+}
+
+async function leave() {
+  if (me.store === cloudStore) await cloudStore.signOut().catch(console.error);
+  login();
+}
+
+function topBar(current, again) {
+  const other = me.lang === 'fr' ? 'en' : 'fr';
+  return el('header', { class: 'top' }, logo('div'),
+    el('nav', {},
+      current === 'scores'
+        ? el('button', { class: 'link', onclick: play }, t().play)
+        : el('button', { class: 'link', onclick: () => scores() }, me.guest ? t().myScores : t().scores),
+      // Only accounts that start in another language get the switch; everything else stays in English
+      !me.guest && players[me.id].lang !== 'en' && el('button', {
+        class: 'link', lang: other,
+        onclick: () => { me.lang = other; localStorage.setItem(`${LANG}:${me.id}`, other); again(); },
+      }, other === 'fr' ? 'Français' : 'English'),
+      el('button', { class: 'link', onclick: leave }, t().leave)));
+}
+
+// Countries | Capitals
+function modeSwitch(again) {
+  return el('div', { class: 'modes', role: 'group', 'aria-label': t().which }, ['countries', 'capitals'].map(m =>
+    el('button', { 'aria-pressed': String(mode === m), onclick: () => { if (mode !== m) { mode = m; again(); } } }, t()[m])));
+}
+
+// What is being guessed: every country, or every capital. Both use the country code as id.
+function placesFor(countries) {
+  return mode === 'countries' ? countries : countries.map(({ c, en, fr }) => {
+    const [capEn, capFr, lat, lon, ...alt] = capitals[c];
+    return { c, en: capEn, fr: capFr, alt, at: [lon, lat], sub: { en, fr } };
+  });
+}
+const fullName = (p, lang) => (p.sub ? `${p[lang]} (${p.sub[lang]})` : p[lang]);
+
+function failed(again) {
+  open(me.lang, topBar('play', again), el('div', { class: 'scores' },
+    el('p', { role: 'alert' }, t().loadFailed), el('div', {}, el('button', { class: 'btn', onclick: again }, t().retry))));
+}
+
+/* ---------- Game ---------- */
+
+const WARM = [[255, 226, 122], [255, 160, 50], [235, 60, 40], [130, 8, 30]];
+function heat(km) {
+  const x = Math.max(0, 1 - km / 14000) ** 1.6 * (WARM.length - 1), i = Math.min(WARM.length - 2, Math.floor(x));
+  return `rgb(${WARM[i].map((v, c) => Math.round(v + (WARM[i + 1][c] - v) * (x - i))).join()})`;
+}
+const FOUND = '#1fa85a';
+
+async function play() {
+  const date = dayKey();
+  const active = open(me.lang, topBar('play', play), el('p', { class: 'scores' }, t().loading));
+  let data, game;
+  try {
+    [data, game] = await Promise.all([world, me.store.load(me.id, date, mode)]);
+  } catch (e) {
+    console.error(e);
+    // A failed map download is remembered, so start clean
+    if (active()) failed(() => world.then(play, () => location.reload()));
+    return;
+  }
+  if (!active()) return;
+  game ??= { player: me.id, date, guesses: [], status: 'playing', ...(mode === 'capitals' && { mode }) };
+
+  const { dist } = data, kind = mode, cities = kind === 'capitals';
+  const countries = placesFor(data.countries);
+  const L = t(), lang = me.lang;
+  const answer = answerIndex(date, countries.length, kind);
+  const index = new Map(countries.map((c, i) => [c.c, i]));
+  const names = new Map(countries.flatMap(c => [c.en, c.fr, ...c.alt].map(n => [normalize(n), c])));
+  const byName = [...countries].sort((a, b) => a[lang].localeCompare(b[lang], lang));
+  const km = c => (cities ? Math.round(6371 * geoDistance(countries[index.get(c)].at, countries[answer].at)) : distance(dist, index.get(c), answer));
+  const showKm = n => (n === 0 && !cities ? L.border : `${n.toLocaleString(lang)} km`);
+  const colors = new Map();
+
+  const canvas = el('canvas', { role: 'img', 'aria-label': L.globe });
+  const message = el('p', { class: 'message', role: 'status' });
+  const saveError = el('p', { class: 'error', role: 'alert' });
+  const list = el('ol', { class: 'guesses', 'aria-label': L.results });
+  const input = el('input', { type: 'text', placeholder: L.placeholder[kind], 'aria-label': L.placeholder[kind], autocomplete: 'off', autocapitalize: 'words', spellcheck: 'false', role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'options', 'aria-autocomplete': 'list', maxlength: 60 });
+  const options = el('ul', { class: 'options', id: 'options', role: 'listbox', hidden: true });
+  const form = el('form', { class: 'guess', onsubmit: submit }, el('div', {}, input, options), el('button', { class: 'btn' }, L.guess));
+  const giveUp = el('button', { class: 'link', onclick: askGiveUp }, L.giveUp);
+  const done = el('section', { class: 'done', hidden: true });
+
+  open(lang, topBar('play', play), el('div', { class: 'game' },
+    el('div', { class: 'globe' }, canvas, el('div', { class: 'zoom' },
+      el('button', { 'aria-label': L.zoomIn, onclick: () => globe.zoom(1.5) }, '+'),
+      el('button', { 'aria-label': L.zoomOut, onclick: () => globe.zoom(1 / 1.5) }, '−'))),
+    el('div', { class: 'side' }, modeSwitch(play), done, form, message, saveError, list, el('div', {}, giveUp))));
+  const here = screen;
+  globe = createGlobe(canvas, data, colors, cities && new Map(countries.map(c => [c.c, c.at])));
+  message.textContent = game.guesses.length ? '' : L.start[kind];
+  refresh();
+  if (game.guesses.length) globe.show(countries[index.get(game.guesses.at(-1))].at);
+  if (game.status !== 'playing') finish();
+  else if (matchMedia('(hover: hover)').matches) input.focus();
+
+  /* suggestions */
+  let matches = [], picked = -1;
+  function suggest() {
+    const q = normalize(input.value);
+    const starts = [], contains = [];
+    if (q) for (const c of byName) {
+      const n = normalize(c[lang]);
+      if (n.startsWith(q)) starts.push(c); else if (n.includes(` ${q}`)) contains.push(c);
+    }
+    matches = [...starts, ...contains].slice(0, 5);
+    picked = -1;
+    drawOptions();
+  }
+  function drawOptions() {
+    options.replaceChildren(...matches.map((c, i) => el('li', {
+      role: 'option', id: `option-${i}`, 'aria-selected': String(i === picked),
+      onpointerdown: e => e.preventDefault(), // keep the keyboard open on phones
+      onclick: () => { input.value = c[lang]; guess(c); },
+    }, c[lang])));
+    options.hidden = !matches.length;
+    input.setAttribute('aria-expanded', String(!!matches.length));
+    if (picked >= 0) input.setAttribute('aria-activedescendant', `option-${picked}`); else input.removeAttribute('aria-activedescendant');
+  }
+  function closeOptions() { matches = []; picked = -1; drawOptions(); }
+  input.addEventListener('input', suggest);
+  input.addEventListener('blur', closeOptions);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeOptions();
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && matches.length) {
+      e.preventDefault();
+      picked = (picked + (e.key === 'ArrowDown' ? 1 : picked < 0 ? 0 : -1) + matches.length) % matches.length;
+      drawOptions();
+    }
+  });
+
+  function submit(e) {
+    e.preventDefault();
+    if (!normalize(input.value)) return;
+    const c = matches[picked] ?? names.get(normalize(input.value)) ?? (matches.length === 1 ? matches[0] : null);
+    if (c) guess(c); else message.textContent = L.unknown[kind];
+  }
+
+  /* moves */
+  function guess(c) {
+    closeOptions();
+    if (game.status !== 'playing') return;
+    if (dayKey() !== date) return play(); // midnight passed: this country is over
+    input.value = '';
+    if (matchMedia('(pointer: coarse)').matches) input.blur(); // close the phone keyboard to show the globe
+    if (game.guesses.includes(c.c)) { message.textContent = L.already(c[lang]); return; }
+    const won = index.get(c.c) === answer;
+    game = { ...game, guesses: [...game.guesses, c.c], status: won ? 'won' : 'playing' };
+    message.textContent = won ? '' : km(c.c) === 0 && !cities ? L.touching(c[lang]) : L.away(c[lang], showKm(km(c.c)));
+    changed();
+    globe.show(c.at);
+  }
+  function askGiveUp() {
+    const dialog = el('dialog', { 'aria-labelledby': 'sure', onclose: () => dialog.remove() },
+      el('form', { method: 'dialog' }, el('h2', { id: 'sure' }, L.sure[kind]), el('div', { class: 'row' },
+        el('button', { class: 'btn' }, L.keep),
+        el('button', { class: 'btn plain', onclick: () => {
+          if (dayKey() !== date) return play();
+          game = { ...game, status: 'lost' };
+          message.textContent = '';
+          changed();
+          globe.show(countries[answer].at);
+        } }, L.giveUp))));
+    app.append(dialog);
+    dialog.showModal();
+  }
+  function changed() {
+    refresh();
+    const saving = save();
+    if (game.status !== 'playing') finish(saving);
+  }
+  async function save() {
+    saveError.textContent = '';
+    try { await me.store.save(game); } catch (e) {
+      console.error(e);
+      saveError.replaceChildren(L.notSaved, ' ', el('button', { class: 'link', onclick: save }, L.retry));
+    }
+  }
+
+  function refresh() {
+    colors.clear();
+    for (const c of game.guesses) colors.set(c, index.get(c) === answer ? FOUND : heat(km(c)));
+    if (game.status === 'lost') colors.set(countries[answer].c, FOUND);
+    globe.draw();
+    const last = game.guesses.at(-1);
+    list.replaceChildren(...[...game.guesses].sort((a, b) => (index.get(b) === answer) - (index.get(a) === answer) || km(a) - km(b)).map(c => {
+      const country = countries[index.get(c)];
+      return el('li', { class: c === last ? 'last' : null }, el('button', { onclick: () => globe.show(country.at) },
+        el('span', { class: 'dot', style: `background:${colors.get(c)}` }), el('span', {}, country[lang], cities && el('span', { class: 'sub' }, country.sub[lang])),
+        el('span', {}, index.get(c) === answer ? '★' : showKm(km(c)))));
+    }));
+  }
+
+  async function finish(saving) {
+    form.hidden = giveUp.hidden = message.hidden = true;
+    const otherGame = cities ? 'countries' : 'capitals';
+    const next = el('button', { class: 'btn plain', hidden: true, onclick: () => { mode = otherGame; play(); } }, L.playOther[otherGame]);
+    const rival = el('p', {}), verdict = el('p', { class: 'win-text' });
+    done.replaceChildren(
+      el('h2', {}, game.status === 'won' ? L.won(game.guesses.length) : L.lost),
+      el('p', {}, L.itWas[kind](fullName(countries[answer], lang))), rival, verdict,
+      el('p', {}, L.tomorrow),
+      el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => scores() }, me.guest ? L.myScores : L.scores), next));
+    done.hidden = false;
+    me.store.load(me.id, date, otherGame).then(g => { next.hidden = Boolean(g && g.status !== 'playing'); }, console.error);
+    if (me.guest) return;
+    const other = rivals.find(p => p !== me.id), name = players[other].name;
+    try {
+      const theirs = await me.store.load(other, date, kind);
+      if (here !== screen) return;
+      rival.textContent = theirs?.status === 'won' ? L.rivalWon(name, theirs.guesses.length) : theirs?.status === 'lost' ? L.rivalLost(name) : L.rivalWaiting(name);
+      const winner = dayWinner([game, theirs].filter(Boolean), rivals, date, date);
+      verdict.textContent = winner === me.id ? L.youWin : winner === other ? L.youLose(name) : winner === 'tie' ? L.tie : '';
+    } catch (e) { console.error(e); }
+    await saving;
+  }
+}
+
+/* ---------- Scores ---------- */
+
+async function scores() {
+  const L = t(), lang = me.lang, today = dayKey();
+  const who = me.guest ? ['guest'] : rivals;
+  const active = open(lang, topBar('scores', scores), el('p', { class: 'scores' }, L.loading));
+  let data, games;
+  try { [data, games] = await Promise.all([world, me.store.all(who)]); } catch (e) {
+    console.error(e);
+    if (active()) failed(() => world.then(() => scores(), () => location.reload()));
+    return;
+  }
+  if (!active()) return;
+  games = games.filter(g => modeOf(g) === mode);
+  const places = placesFor(data.countries), found = L.found[mode];
+
+  const iDone = games.some(g => g.player === me.id && g.date === today && g.status !== 'playing');
+  // Nothing about today until you have finished it yourself
+  const visible = games.filter(g => iDone || g.date !== today);
+  const first = games.reduce((m, g) => (g.date < m ? g.date : m), today);
+  const day = (key, opts) => new Date(`${key}T12:00`).toLocaleDateString(lang === 'fr' ? 'fr' : 'en-GB', opts);
+  const page = el('div', { class: 'scores' });
+  let kind = 'week', offset = 0;
+  open(lang, topBar('scores', scores), page);
+  draw();
+
+  function draw() {
+    const span = period(kind, offset, today);
+    const { dates, winners, stats } = summary(visible, who, span, today);
+    const [a, b] = who;
+    const title = me.guest ? L.alone : stats[a].days === stats[b].days ? L.level : L.ahead(players[stats[a].days > stats[b].days ? a : b].name);
+    const label = kind === 'month' ? day(span.start, { month: 'long', year: 'numeric' })
+      : `${day(span.start, { day: 'numeric', month: 'short' })} – ${day(span.end, { day: 'numeric', month: 'short' })}`;
+    const tab = k => el('button', { class: 'btn plain', 'aria-pressed': String(kind === k), onclick: () => { kind = k; offset = 0; draw(); } }, L[k]);
+    const move = (n, name, sign, off) => el('button', { class: 'link', 'aria-label': name, disabled: off, onclick: () => { offset += n; draw(); } }, sign);
+    const head = corner => el('thead', {}, el('tr', {}, el('td', {}, corner), who.map(p => el('th', { scope: 'col', class: `p-${p}` }, me.guest ? '' : players[p].name))));
+    const row = (key, show = v => v ?? '–', cls) => el('tr', { class: cls }, el('th', { scope: 'row' }, key === 'found' ? found : L[key]), who.map(p => el('td', {}, String(show(stats[p][key])))));
+    const result = (p, d) => {
+      const g = visible.find(x => x.player === p && x.date === d);
+      const said = !g || g.status === 'playing' ? '–' : g.status === 'lost' ? L.gaveUp : String(g.guesses.length);
+      return el('td', { class: !me.guest && winners[d] === p ? 'win' : null }, said);
+    };
+    page.replaceChildren(
+      modeSwitch(scores),
+      el('h1', {}, title),
+      el('div', { class: 'tabs' }, el('div', { class: 'row' }, tab('week'), tab('month')),
+        el('div', { class: 'when' }, move(-1, L.previous, '‹', span.start <= first), el('span', {}, label), move(1, L.next, '›', offset === 0))),
+      el('div', { class: 'sheet' }, el('table', {}, head(''), el('tbody', {},
+        !me.guest && row('days', undefined, 'top-row'),
+        row('found'), row('average', v => v?.toLocaleString(lang, { maximumFractionDigits: 1 }) ?? '–'), row('best'), row('streak')))),
+      el('h2', {}, L.byDay),
+      dates.length ? el('div', { class: 'sheet' }, el('table', {}, head(L.day), el('tbody', {}, dates.map(d => el('tr', {},
+        el('th', { scope: 'row' }, day(d, { weekday: 'short', day: 'numeric', month: 'short' }),
+          el('span', { class: 'sub' }, fullName(places[answerIndex(d, places.length, mode)], lang))),
+        who.map(p => result(p, d))))))) : el('p', {}, L.none));
+  }
+}
+
+login();

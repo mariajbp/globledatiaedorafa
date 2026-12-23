@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isPlayer() {
+      return request.auth != null
+        && request.auth.token.email in ['maria@players.example.com', 'rafael@players.example.com'];
+    }
+    function validGame(id) {
+      let g = request.resource.data;
+      return g.keys().hasOnly(['player', 'date', 'guesses', 'status', 'mode'])
+        && (!('mode' in g) || g.mode == 'capitals')
+        && g.player == request.auth.token.email.split('@')[0]
+        && g.date is string && g.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && id == g.player + '_' + g.date + ('mode' in g ? '_capitals' : '')
+        && g.guesses is list && g.guesses.size() <= 197
+        && g.status in ['playing', 'won', 'lost'];
+    }
+    match /games/{id} {
+      allow read: if isPlayer();
+      allow create: if isPlayer() && validGame(id);
+      // A finished game can't be changed, and guesses can't be taken back.
+      allow update: if isPlayer() && validGame(id)
+        && resource.data.status == 'playing'
+        && request.resource.data.guesses.size() >= resource.data.guesses.size();
+    }
+  }
+}
