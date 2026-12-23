@@ -4,14 +4,13 @@
   "description": "",
   "scripts": {
     "test": "node --test",
-    "build": "node tools/build-data.mjs"
+    "build": "node tools/build-data.mjs && node tools/build-lite.mjs && node tools/build-names.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "devDependencies": {
-    "@fontsource-variable/figtree": "^5.3.1",
-    "@fontsource/bagel-fat-one": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
     "d3-geo": "^3.1.2",
     "esbuild": "^0.28.2",
     "i18n-iso-countries": "^7.14.0",

@@ -3,7 +3,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function isPlayer() {
       return request.auth != null
-        && request.auth.token.email in ['maria@players.example.com', 'rafael@players.example.com'];
+        && request.auth.token.email in ['maria@globledatiaedorafa.com', 'rafa@globledatiaedorafa.com'];
     }
     function validGame(id) {
       let g = request.resource.data;

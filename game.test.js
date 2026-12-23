@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { capitals } from './data/capitals.js';
+import { browserLang, languages, loginText, text } from './text.js';
+import { capitals, capitalsPt } from './data/capitals.js';
 import { answerIndex, gameKey, addDays, dayWinner, distance, normalize, period, streak, summary } from './game.js';
 
 const g = (player, date, n, status = 'won') => ({ player, date, guesses: Array(n).fill('FR'), status });
@@ -46,7 +47,7 @@ test('streak and summary', () => {
 test('map data: every name is unique and distances are sane', () => {
   const w = JSON.parse(fs.readFileSync(new URL('./data/world.json', import.meta.url)));
   const owner = new Map();
-  for (const c of w.countries) for (const n of [c.en, c.fr, ...c.alt]) {
+  for (const c of w.countries) for (const n of [c.en, c.fr, c.pt, ...c.alt]) {
     const k = normalize(n);
     assert.ok(!owner.has(k) || owner.get(k) === c.c, `${n} means both ${owner.get(k)} and ${c.c}`);
     owner.set(k, c.c);
@@ -65,7 +66,7 @@ test('capitals: one per country, unique names, separate daily answer', () => {
   const owner = new Map();
   for (const [c, [en, fr, lat, lon, ...alt]] of Object.entries(capitals)) {
     assert.ok(Math.abs(lat) <= 90 && Math.abs(lon) <= 180);
-    for (const n of [en, fr, ...alt]) {
+    for (const n of [en, fr, ...alt, ...(capitalsPt[c] ?? [])]) {
       const k = normalize(n);
       assert.ok(!owner.has(k) || owner.get(k) === c, `${n} means both ${owner.get(k)} and ${c}`);
       owner.set(k, c);
@@ -75,4 +76,16 @@ test('capitals: one per country, unique names, separate daily answer', () => {
   for (let i = 0; i < 100; i++) same += answerIndex(addDays(today, i), 197) === answerIndex(addDays(today, i), 197, 'capitals');
   assert.ok(same < 5);
   assert.notEqual(gameKey(today, 'capitals'), gameKey(today, 'countries'));
+});
+
+test('language follows the browser, and every language has every text', () => {
+  assert.equal(browserLang(['fr-CH', 'de']), 'fr');
+  assert.equal(browserLang(['pt-BR']), 'pt');
+  assert.equal(browserLang(['ja', 'fr']), 'fr');
+  assert.equal(browserLang(['ja']), 'en');
+  assert.equal(browserLang([]), 'en');
+  for (const all of [text, loginText]) {
+    assert.deepEqual(Object.keys(all), Object.keys(languages));
+    for (const l of Object.values(all)) assert.deepEqual(Object.keys(l), Object.keys(all.en));
+  }
 });

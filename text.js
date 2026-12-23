@@ -1,3 +1,5 @@
+export const languages = { en: 'English', fr: 'Français', pt: 'Português' };
+
 export const text = {
   en: {
     countries: 'Countries', capitals: 'Capitals', which: 'Game', playOther: { countries: 'Play countries', capitals: 'Play capitals' },
@@ -35,4 +37,37 @@ export const text = {
     byDay: 'Jour par jour', day: 'Jour', gaveUp: 'Abandon', none: 'Aucune partie terminée ici.',
     zoomIn: 'Zoomer', zoomOut: 'Dézoomer', globe: 'Globe avec tes essais. Fais-le glisser pour le tourner.', results: 'Tes essais, du plus proche au plus loin',
   },
+  pt: {
+    countries: 'Países', capitals: 'Capitais', which: 'Jogo', playOther: { countries: 'Jogar aos países', capitals: 'Jogar às capitais' },
+    scores: 'Pontuação', play: 'Jogar', leave: 'Mudar de jogador', myScores: 'A minha pontuação',
+    guess: 'Tentar', placeholder: { countries: 'Escreve um país', capitals: 'Escreve uma capital' },
+    start: { countries: 'Tenta um país qualquer. Quanto mais vermelho, mais perto estás.', capitals: 'Tenta uma capital qualquer. Quanto mais vermelho o ponto, mais perto estás.' },
+    unknown: { countries: 'Esse país não está na lista.', capitals: 'Essa capital não está na lista.' }, already: n => `Já tentaste: ${n}.`,
+    border: 'Faz fronteira', away: (n, d) => `${n}: a ${d}.`, touching: n => `${n}: faz fronteira!`,
+    giveUp: 'Desistir', sure: { countries: 'Desistir do país de hoje? Conta como derrota.', capitals: 'Desistir da capital de hoje? Conta como derrota.' }, keep: 'Continuar',
+    won: n => (n === 1 ? 'À primeira!' : `Encontrado em ${n} tentativas`), lost: 'Desististe', itWas: { countries: n => `O país era: ${n}.`, capitals: n => `A capital era: ${n}.` }, tomorrow: 'Novo jogo à meia-noite.',
+    rivalWon: (p, n) => `${p} precisou de ${n} ${n === 1 ? 'tentativa' : 'tentativas'}.`, rivalLost: p => `${p} desistiu.`, rivalWaiting: p => `${p} ainda não acabou.`,
+    youWin: 'Ganhaste hoje!', youLose: p => `${p} ganhou hoje.`, tie: 'Empate hoje!',
+    notSaved: 'A tua última tentativa não foi guardada. Verifica a ligação.', retry: 'Tentar de novo', loadFailed: 'Não foi possível carregar o jogo. Verifica a ligação.', loading: 'A carregar…',
+    week: 'Semana', month: 'Mês', previous: 'Anterior', next: 'Seguinte',
+    ahead: p => `${p} vai à frente`, level: 'Empate', alone: 'A tua pontuação',
+    days: 'Dias ganhos', found: { countries: 'Países encontrados', capitals: 'Capitais encontradas' }, average: 'Média de tentativas', best: 'Melhor jogo', streak: 'Série atual (dias)',
+    byDay: 'Dia a dia', day: 'Dia', gaveUp: 'Desistiu', none: 'Ainda não há jogos terminados aqui.',
+    zoomIn: 'Aproximar', zoomOut: 'Afastar', globe: 'Globo com as tuas tentativas. Arrasta para o rodar.', results: 'As tuas tentativas, da mais perto à mais longe',
+  },
 };
+
+// Login page
+export const loginText = {
+  en: { who: 'Who’s playing?', guest: 'Play as guest', hi: n => `Hi ${n}!`, password: 'Password', show: 'Show', hide: 'Hide', showLabel: 'Show password', hideLabel: 'Hide password', play: 'Play', back: 'Back',
+    wrong: 'Wrong password. Try again.', tooMany: 'Too many tries. Wait a few minutes.', offline: 'Couldn’t sign in. Check your connection.' },
+  fr: { who: 'Qui joue ?', guest: 'Jouer en invité', hi: n => `Salut ${n} !`, password: 'Mot de passe', show: 'Voir', hide: 'Cacher', showLabel: 'Voir le mot de passe', hideLabel: 'Cacher le mot de passe', play: 'Jouer', back: 'Retour',
+    wrong: 'Mot de passe incorrect. Réessaie.', tooMany: 'Trop d’essais. Attends quelques minutes.', offline: 'Connexion impossible. Vérifie ta connexion internet.' },
+  pt: { who: 'Quem joga?', guest: 'Jogar como convidado', hi: n => `Olá ${n}!`, password: 'Palavra-passe', show: 'Ver', hide: 'Ocultar', showLabel: 'Ver a palavra-passe', hideLabel: 'Ocultar a palavra-passe', play: 'Jogar', back: 'Voltar',
+    wrong: 'Palavra-passe errada. Tenta outra vez.', tooMany: 'Demasiadas tentativas. Espera uns minutos.', offline: 'Não foi possível entrar. Verifica a tua ligação.' },
+};
+// First language the browser asks for that we have: ['fr-CH', 'de'] -> 'fr'
+export const browserLang = (wanted = navigator.languages ?? [navigator.language]) =>
+  wanted.map(l => l.toLowerCase().split('-')[0]).find(l => Object.hasOwn(loginText, l)) ?? 'en';
+
+export const locale = { en: 'en-GB', fr: 'fr', pt: 'pt-PT' }; // how dates and numbers are written

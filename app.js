@@ -1,27 +1,26 @@
 import { players } from './config.js';
 import { answerIndex, dayKey, dayWinner, distance, modeOf, normalize, period, summary } from './game.js';
-import { capitals } from './data/capitals.js';
+import { capitals, capitalsPt } from './data/capitals.js';
 import { geoDistance } from './vendor/geo.js';
 import { browserStore, cloudReady, cloudStore } from './store.js';
 import { createGlobe } from './globe.js';
-import { text } from './text.js';
+import { browserLang, languages, locale, loginText, text } from './text.js';
+import { standArt, starArt, starPolygon } from './art.js';
 
 const app = document.getElementById('app');
 const world = fetch('data/world.json').then(r => { if (!r.ok) throw new Error(`Map: ${r.status}`); return r.json(); });
 world.catch(() => {}); // shown when a game starts
 
-// Who is playing: { id, lang, store }. Guests are always in English and never touch the database.
+// Who is playing: { id, store }. Guests never touch the database.
 let me, globe, screen = 0;
 let mode = 'countries'; // or 'capitals'
-const t = () => text[me.lang];
+const t = () => text[lang];
 const rivals = Object.keys(players);
+// The browser's language, until somebody picks another one here
 const LANG = 'globledatiaedorafa:lang';
+let lang = Object.hasOwn(languages, localStorage.getItem(LANG) ?? '') ? localStorage.getItem(LANG) : browserLang();
 
-// Star with 10 points, also used to crop the photos
-document.documentElement.style.setProperty('--star-points', Array.from({ length: 20 }, (_, i) => {
-  const r = i % 2 ? 38 : 50, a = (i * Math.PI) / 10;
-  return `${(50 + r * Math.sin(a)).toFixed(2)}% ${(50 - r * Math.cos(a)).toFixed(2)}%`;
-}).join(','));
+document.documentElement.style.setProperty('--star', `polygon(${starPolygon})`);
 
 // Tiny element builder: text is always set as text, never as HTML
 function el(tag, props = {}, ...children) {
@@ -34,10 +33,12 @@ function el(tag, props = {}, ...children) {
   node.append(...children.flat().filter(c => c != null && c !== false));
   return node;
 }
-const logo = tag => el(tag, { class: 'logo', 'aria-label': 'globledatiaedorafa' }, ['globle', 'da', 'tia', 'edo', 'rafa'].map(w => el('i', { 'aria-hidden': 'true' }, w)));
+// Only for the drawings in art.js
+const art = markup => { const box = document.createElement('template'); box.innerHTML = markup; return box.content.firstChild; };
+const logo = tag => el(tag, { class: 'logo', 'aria-label': 'globledatiaedorafa' }, ['globle', 'da', 'tia', 'e', 'do', 'rafa'].map(w => el('i', { 'aria-hidden': 'true' }, w)));
 
 // Replaces the page. Returns a check that tells late answers whether their screen is still open.
-function open(lang, ...content) {
+function open(...content) {
   globe?.destroy();
   globe = undefined;
   document.documentElement.lang = lang;
@@ -47,24 +48,35 @@ function open(lang, ...content) {
   return () => mine === screen;
 }
 
-/* ---------- Login (always English) ---------- */
+// Small EN / FR / PT menu. `again` draws the current page in the new language.
+function langButton(again) {
+  return el('select', { class: 'lang', 'aria-label': 'Language / Langue / Língua', onchange: e => {
+    lang = e.target.value;
+    localStorage.setItem(LANG, lang);
+    again();
+    document.querySelector('.lang')?.focus();
+  } }, Object.entries(languages).map(([l, name]) => el('option', { value: l, selected: l === lang, 'aria-label': name }, l.toUpperCase())));
+}
+
+/* ---------- Login ---------- */
 
 function login() {
   me = undefined;
+  const L = loginText[lang];
   mode = 'countries';
   const star = id => {
     const p = players[id];
     return el('button', { class: `player ${id}`, onclick: () => choose(id) },
-      el('div', { class: 'star' },
+      el('div', { class: 'star' }, art(starArt(id === 'rafa' ? 'dots' : 'stripes')),
         el('span', { 'aria-hidden': 'true' }, p.name[0]),
         el('img', { src: p.photo, alt: '', onerror: e => e.target.remove() })),
       el('b', {}, p.name));
   };
-  open('en', el('div', { class: 'login' },
+  open(el('div', { class: 'login' }, langButton(login),
     logo('h1'),
-    el('h2', {}, 'Who’s playing?'),
+    el('h2', {}, L.who),
     el('div', { class: 'stars' }, rivals.map(star)),
-    el('button', { class: 'guest', onclick: () => enter('guest') }, 'Play as guest'),
+    el('button', { class: 'guest', onclick: () => enter('guest') }, L.guest),
     !cloudReady && el('p', { class: 'preview' }, 'Preview mode: Firebase isn’t connected yet, so there are no passwords and scores stay in this browser.')));
 }
 
@@ -75,33 +87,41 @@ async function choose(id) {
   try { signedIn = await cloudStore.current(); } catch { /* the password form will show the problem */ }
   if (here !== screen || document.querySelector('dialog')) return;
   if (signedIn === id) return enter(id);
+  const L = loginText[lang];
 
-  const input = el('input', { type: 'password', autocomplete: 'current-password', required: true });
+  const input = el('input', { id: 'password', type: 'password', autocomplete: 'current-password', autocapitalize: 'off', spellcheck: 'false', required: true });
+  const show = on => {
+    input.type = on ? 'text' : 'password';
+    eye.textContent = on ? L.hide : L.show;
+    eye.setAttribute('aria-label', on ? L.hideLabel : L.showLabel);
+  };
+  const eye = el('button', { class: 'eye', type: 'button', 'aria-label': L.showLabel, onclick: () => { show(input.type === 'password'); input.focus(); } }, L.show);
   const error = el('p', { class: 'error', role: 'alert' });
-  const go = el('button', { class: 'btn' }, 'Play');
+  const go = el('button', { class: 'btn' }, L.play);
   const dialog = el('dialog', { 'aria-labelledby': 'who', onclose: () => dialog.remove() },
     el('form', {
       onsubmit: async e => {
         e.preventDefault();
         go.disabled = true;
+        show(false); // hidden again, so browsers save it as a password
         error.textContent = '';
         try {
           await cloudStore.signIn(id, input.value);
           if (dialog.isConnected) enter(id);
         } catch (err) {
           console.error(err);
-          error.textContent = /credential|password|user-not-found/.test(err.code) ? 'Wrong password. Try again.'
-            : err.code === 'auth/too-many-requests' ? 'Too many tries. Wait a few minutes.'
-            : 'Couldn’t sign in. Check your connection.';
+          error.textContent = /credential|password|user-not-found/.test(err.code) ? L.wrong
+            : err.code === 'auth/too-many-requests' ? L.tooMany
+            : L.offline;
           input.select();
         }
         go.disabled = false;
       },
     },
-    el('h2', { id: 'who' }, `Hi ${players[id].name}!`),
+    el('h2', { id: 'who' }, L.hi(players[id].name)),
     el('input', { type: 'text', autocomplete: 'username', value: id, hidden: true, readonly: true }),
-    el('label', {}, 'Password', input), error,
-    el('div', { class: 'row' }, go, el('button', { class: 'btn plain', type: 'button', onclick: () => dialog.close() }, 'Back'))));
+    el('div', { class: 'field' }, el('label', { for: 'password' }, L.password), el('div', { class: 'secret' }, input, eye)), error,
+    el('div', { class: 'row' }, go, el('button', { class: 'btn plain', type: 'button', onclick: () => dialog.close() }, L.back))));
   app.append(dialog);
   dialog.showModal();
   input.focus();
@@ -111,7 +131,6 @@ function enter(id) {
   const guest = id === 'guest';
   me = {
     id, guest,
-    lang: guest ? 'en' : localStorage.getItem(`${LANG}:${id}`) ?? players[id].lang,
     store: guest || !cloudReady ? browserStore : cloudStore,
   };
   play();
@@ -123,18 +142,13 @@ async function leave() {
 }
 
 function topBar(current, again) {
-  const other = me.lang === 'fr' ? 'en' : 'fr';
   return el('header', { class: 'top' }, logo('div'),
     el('nav', {},
       current === 'scores'
         ? el('button', { class: 'link', onclick: play }, t().play)
         : el('button', { class: 'link', onclick: () => scores() }, me.guest ? t().myScores : t().scores),
-      // Only accounts that start in another language get the switch; everything else stays in English
-      !me.guest && players[me.id].lang !== 'en' && el('button', {
-        class: 'link', lang: other,
-        onclick: () => { me.lang = other; localStorage.setItem(`${LANG}:${me.id}`, other); again(); },
-      }, other === 'fr' ? 'Français' : 'English'),
-      el('button', { class: 'link', onclick: leave }, t().leave)));
+      el('button', { class: 'link', onclick: leave }, t().leave)),
+    langButton(again));
 }
 
 // Countries | Capitals
@@ -145,30 +159,33 @@ function modeSwitch(again) {
 
 // What is being guessed: every country, or every capital. Both use the country code as id.
 function placesFor(countries) {
-  return mode === 'countries' ? countries : countries.map(({ c, en, fr }) => {
+  return mode === 'countries' ? countries : countries.map(({ c, en, fr, pt }) => {
     const [capEn, capFr, lat, lon, ...alt] = capitals[c];
-    return { c, en: capEn, fr: capFr, alt, at: [lon, lat], sub: { en, fr } };
+    const [capPt = capEn, ...altPt] = capitalsPt[c] ?? [];
+    return { c, en: capEn, fr: capFr, pt: capPt, alt: [...alt, ...altPt], at: [lon, lat], sub: { en, fr, pt } };
   });
 }
 const fullName = (p, lang) => (p.sub ? `${p[lang]} (${p.sub[lang]})` : p[lang]);
 
 function failed(again) {
-  open(me.lang, topBar('play', again), el('div', { class: 'scores' },
+  open(topBar('play', again), el('div', { class: 'scores' },
     el('p', { role: 'alert' }, t().loadFailed), el('div', {}, el('button', { class: 'btn', onclick: again }, t().retry))));
 }
 
 /* ---------- Game ---------- */
 
-const WARM = [[255, 226, 122], [255, 160, 50], [235, 60, 40], [130, 8, 30]];
+const WARM = [[255, 240, 90], [255, 176, 52], [255, 96, 48], [205, 24, 32], [112, 14, 28]];
 function heat(km) {
   const x = Math.max(0, 1 - km / 14000) ** 1.6 * (WARM.length - 1), i = Math.min(WARM.length - 2, Math.floor(x));
   return `rgb(${WARM[i].map((v, c) => Math.round(v + (WARM[i + 1][c] - v) * (x - i))).join()})`;
 }
-const FOUND = '#1fa85a';
+const FOUND = 'rgb(36,204,112)';
+// Black or white text, whichever is easier to read on that colour
+const inkOn = color => { const [r, g, b] = color.match(/\d+/g); return r * 0.299 + g * 0.587 + b * 0.114 > 115 ? '#000' : '#fff'; };
 
 async function play() {
   const date = dayKey();
-  const active = open(me.lang, topBar('play', play), el('p', { class: 'scores' }, t().loading));
+  const active = open(topBar('play', play), el('p', { class: 'scores' }, t().loading));
   let data, game;
   try {
     [data, game] = await Promise.all([world, me.store.load(me.id, date, mode)]);
@@ -183,14 +200,14 @@ async function play() {
 
   const { dist } = data, kind = mode, cities = kind === 'capitals';
   const countries = placesFor(data.countries);
-  const L = t(), lang = me.lang;
+  const L = t();
   const answer = answerIndex(date, countries.length, kind);
   const index = new Map(countries.map((c, i) => [c.c, i]));
-  const names = new Map(countries.flatMap(c => [c.en, c.fr, ...c.alt].map(n => [normalize(n), c])));
+  const names = new Map(countries.flatMap(c => [c.en, c.fr, c.pt, ...c.alt].map(n => [normalize(n), c])));
   const byName = [...countries].sort((a, b) => a[lang].localeCompare(b[lang], lang));
   const km = c => (cities ? Math.round(6371 * geoDistance(countries[index.get(c)].at, countries[answer].at)) : distance(dist, index.get(c), answer));
-  const showKm = n => (n === 0 && !cities ? L.border : `${n.toLocaleString(lang)} km`);
-  const colors = new Map();
+  const showKm = n => (n === 0 && !cities ? L.border : `${n.toLocaleString(locale[lang])} km`);
+  const colors = new Map(), route = [];
 
   const canvas = el('canvas', { role: 'img', 'aria-label': L.globe });
   const message = el('p', { class: 'message', role: 'status' });
@@ -202,13 +219,13 @@ async function play() {
   const giveUp = el('button', { class: 'link', onclick: askGiveUp }, L.giveUp);
   const done = el('section', { class: 'done', hidden: true });
 
-  open(lang, topBar('play', play), el('div', { class: 'game' },
-    el('div', { class: 'globe' }, canvas, el('div', { class: 'zoom' },
+  open(topBar('play', play), el('div', { class: 'game' },
+    el('div', { class: 'globe' }, art(standArt), canvas, el('div', { class: 'zoom' },
       el('button', { 'aria-label': L.zoomIn, onclick: () => globe.zoom(1.5) }, '+'),
       el('button', { 'aria-label': L.zoomOut, onclick: () => globe.zoom(1 / 1.5) }, '−'))),
     el('div', { class: 'side' }, modeSwitch(play), done, form, message, saveError, list, el('div', {}, giveUp))));
   const here = screen;
-  globe = createGlobe(canvas, data, colors, cities && new Map(countries.map(c => [c.c, c.at])));
+  globe = createGlobe(canvas, data, colors, cities && new Map(countries.map(c => [c.c, c.at])), route);
   message.textContent = game.guesses.length ? '' : L.start[kind];
   refresh();
   if (game.guesses.length) globe.show(countries[index.get(game.guesses.at(-1))].at);
@@ -302,13 +319,15 @@ async function play() {
     colors.clear();
     for (const c of game.guesses) colors.set(c, index.get(c) === answer ? FOUND : heat(km(c)));
     if (game.status === 'lost') colors.set(countries[answer].c, FOUND);
+    route.splice(0, route.length, ...game.guesses.map(c => ({ at: countries[index.get(c)].at, color: colors.get(c) })));
     globe.draw();
     const last = game.guesses.at(-1);
     list.replaceChildren(...[...game.guesses].sort((a, b) => (index.get(b) === answer) - (index.get(a) === answer) || km(a) - km(b)).map(c => {
       const country = countries[index.get(c)];
       return el('li', { class: c === last ? 'last' : null }, el('button', { onclick: () => globe.show(country.at) },
-        el('span', { class: 'dot', style: `background:${colors.get(c)}` }), el('span', {}, country[lang], cities && el('span', { class: 'sub' }, country.sub[lang])),
-        el('span', {}, index.get(c) === answer ? '★' : showKm(km(c)))));
+        el('span', { class: 'pill', style: `background:${colors.get(c)};color:${inkOn(colors.get(c))}` }, country[lang]),
+        cities && el('span', { class: 'sub' }, country.sub[lang]),
+        el('span', { class: 'km' }, index.get(c) === answer ? '★' : showKm(km(c)))));
     }));
   }
 
@@ -323,6 +342,7 @@ async function play() {
       el('p', {}, L.tomorrow),
       el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => scores() }, me.guest ? L.myScores : L.scores), next));
     done.hidden = false;
+    done.classList.toggle('lost', game.status === 'lost');
     me.store.load(me.id, date, otherGame).then(g => { next.hidden = Boolean(g && g.status !== 'playing'); }, console.error);
     if (me.guest) return;
     const other = rivals.find(p => p !== me.id), name = players[other].name;
@@ -340,9 +360,9 @@ async function play() {
 /* ---------- Scores ---------- */
 
 async function scores() {
-  const L = t(), lang = me.lang, today = dayKey();
+  const L = t(), today = dayKey();
   const who = me.guest ? ['guest'] : rivals;
-  const active = open(lang, topBar('scores', scores), el('p', { class: 'scores' }, L.loading));
+  const active = open(topBar('scores', scores), el('p', { class: 'scores' }, L.loading));
   let data, games;
   try { [data, games] = await Promise.all([world, me.store.all(who)]); } catch (e) {
     console.error(e);
@@ -357,10 +377,10 @@ async function scores() {
   // Nothing about today until you have finished it yourself
   const visible = games.filter(g => iDone || g.date !== today);
   const first = games.reduce((m, g) => (g.date < m ? g.date : m), today);
-  const day = (key, opts) => new Date(`${key}T12:00`).toLocaleDateString(lang === 'fr' ? 'fr' : 'en-GB', opts);
+  const day = (key, opts) => new Date(`${key}T12:00`).toLocaleDateString(locale[lang], opts);
   const page = el('div', { class: 'scores' });
   let kind = 'week', offset = 0;
-  open(lang, topBar('scores', scores), page);
+  open(topBar('scores', scores), page);
   draw();
 
   function draw() {
@@ -372,7 +392,7 @@ async function scores() {
       : `${day(span.start, { day: 'numeric', month: 'short' })} – ${day(span.end, { day: 'numeric', month: 'short' })}`;
     const tab = k => el('button', { class: 'btn plain', 'aria-pressed': String(kind === k), onclick: () => { kind = k; offset = 0; draw(); } }, L[k]);
     const move = (n, name, sign, off) => el('button', { class: 'link', 'aria-label': name, disabled: off, onclick: () => { offset += n; draw(); } }, sign);
-    const head = corner => el('thead', {}, el('tr', {}, el('td', {}, corner), who.map(p => el('th', { scope: 'col', class: `p-${p}` }, me.guest ? '' : players[p].name))));
+    const head = corner => el('thead', {}, el('tr', {}, el('td', {}, corner), who.map(p => el('th', { scope: 'col', class: `p-${p}` }, !me.guest && el('span', { class: 'pill' }, players[p].name)))));
     const row = (key, show = v => v ?? '–', cls) => el('tr', { class: cls }, el('th', { scope: 'row' }, key === 'found' ? found : L[key]), who.map(p => el('td', {}, String(show(stats[p][key])))));
     const result = (p, d) => {
       const g = visible.find(x => x.player === p && x.date === d);
@@ -386,7 +406,7 @@ async function scores() {
         el('div', { class: 'when' }, move(-1, L.previous, '‹', span.start <= first), el('span', {}, label), move(1, L.next, '›', offset === 0))),
       el('div', { class: 'sheet' }, el('table', {}, head(''), el('tbody', {},
         !me.guest && row('days', undefined, 'top-row'),
-        row('found'), row('average', v => v?.toLocaleString(lang, { maximumFractionDigits: 1 }) ?? '–'), row('best'), row('streak')))),
+        row('found'), row('average', v => v?.toLocaleString(locale[lang], { maximumFractionDigits: 1 }) ?? '–'), row('best'), row('streak')))),
       el('h2', {}, L.byDay),
       dates.length ? el('div', { class: 'sheet' }, el('table', {}, head(L.day), el('tbody', {}, dates.map(d => el('tr', {},
         el('th', { scope: 'row' }, day(d, { weekday: 'short', day: 'numeric', month: 'short' }),

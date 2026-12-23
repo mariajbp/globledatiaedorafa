@@ -67,3 +67,21 @@ export const capitals = {
   ZW: ['Harare', 'Harare', -17.83, 31.05], VA: ['Vatican City', 'Cité du Vatican', 41.9, 12.45, 'Vatican'], PS: ['Ramallah', 'Ramallah', 31.9, 35.2, 'East Jerusalem', 'Jérusalem-Est'],
   XK: ['Pristina', 'Pristina', 42.66, 21.17], TW: ['Taipei', 'Taipei', 25.03, 121.57],
 };
+
+// Portuguese names, only where they differ from the English ones. After the first: other accepted spellings.
+export const capitalsPt = {
+  AF: ['Cabul'], DZ: ['Argel'], AD: ['Andorra-a-Velha', 'Andorra-a-Nova'], AM: ['Erevan', 'Ierevan', 'Erevã'], AU: ['Camberra'], AT: ['Viena'], AZ: ['Bacu', 'Baku'],
+  BD: ['Daca'], BE: ['Bruxelas'], BT: ['Timbu', 'Thimbu'], BG: ['Sófia'], BF: ['Uagadugu'], CM: ['Iaundé'], CA: ['Otava'], CN: ['Pequim'], CR: ['São José'],
+  CY: ['Nicósia'], CZ: ['Praga'], DK: ['Copenhaga'], DJ: ['Jibuti', 'Djibuti'], DO: ['São Domingos'], SV: ['São Salvador'], EE: ['Talin', 'Tallin'], ET: ['Adis Abeba'],
+  FI: ['Helsínquia', 'Helsinque'], GE: ['Tbilissi', 'Tiblíssi'], DE: ['Berlim'], GH: ['Acra'], GR: ['Atenas'], GT: ['Cidade da Guatemala'], GN: ['Conacri'],
+  HT: ['Porto Príncipe'], HU: ['Budapeste'], IS: ['Reiquiavique', 'Reykjavik'], IN: ['Nova Deli', 'Nova Délhi', 'Deli'], ID: ['Jacarta'], IR: ['Teerão', 'Teerã'],
+  IQ: ['Bagdade', 'Bagdá'], IL: ['Jerusalém'], IT: ['Roma'], JP: ['Tóquio'], JO: ['Amã'], KI: ['Taraua do Sul', 'Tarawa do Sul'], KR: ['Seul'],
+  KW: ['Cidade do Koweit', 'Cidade do Kuwait', 'Koweit'], KG: ['Bisqueque'], LA: ['Vienciana'], LB: ['Beirute'], LR: ['Monróvia'], LY: ['Trípoli'], LU: ['Luxemburgo'],
+  MT: ['Valeta', 'La Valeta'], MX: ['Cidade do México'], MC: ['Mónaco'], MN: ['Ulan Bator', 'Ulã Bator'], NP: ['Catmandu'], NL: ['Amesterdão', 'Amsterdã'], NI: ['Manágua'],
+  OM: ['Mascate'], PA: ['Cidade do Panamá'], PY: ['Assunção'], PL: ['Varsóvia'], PT: ['Lisboa'], RO: ['Bucareste'], RU: ['Moscovo', 'Moscou'], SM: ['São Marinho'],
+  SA: ['Riade'], SN: ['Dacar'], RS: ['Belgrado'], SC: ['Vitória'], SG: ['Singapura'], SI: ['Liubliana'], SO: ['Mogadíscio'], ZA: ['Pretória', 'Cidade do Cabo'],
+  SD: ['Cartum'], SE: ['Estocolmo'], CH: ['Berna'], SY: ['Damasco'], TJ: ['Duchambé'], TH: ['Banguecoque', 'Bangcoc', 'Bangkok'], TL: ['Díli'],
+  TT: ['Porto de Espanha'], TN: ['Tunes', 'Túnis'], TR: ['Ancara'], TM: ['Asgabate'], UG: ['Campala'], UA: ['Kiev', 'Quieve'], GB: ['Londres'], US: ['Washington'],
+  UY: ['Montevideu', 'Montevidéu'], UZ: ['Tasquente'], VN: ['Hanói'], YE: ['Saná', 'Sanaa'], ZM: ['Lusaca'], VA: ['Cidade do Vaticano', 'Vaticano'], PS: ['Ramala', 'Jerusalém Oriental'],
+  TW: ['Taipé', 'Taipei'],
+};
