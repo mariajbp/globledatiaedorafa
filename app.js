@@ -174,14 +174,31 @@ function failed(again) {
 
 /* ---------- Game ---------- */
 
-const WARM = [[255, 240, 90], [255, 176, 52], [255, 96, 48], [205, 24, 32], [112, 14, 28]];
+// Distance colours: [km, colour]. Between two steps the colour blends from one to the other.
+const SCALE = [
+  [0, [226, 0, 26]],        // red
+  [2000, [255, 122, 24]],   // orange
+  [4000, [255, 226, 40]],   // yellow
+  [7000, [36, 190, 84]],    // green
+  [10500, [52, 72, 255]],   // blue
+  [14500, [0, 0, 0]],       // black: only very far
+];
 function heat(km) {
-  const x = Math.max(0, 1 - km / 14000) ** 1.6 * (WARM.length - 1), i = Math.min(WARM.length - 2, Math.floor(x));
-  return `rgb(${WARM[i].map((v, c) => Math.round(v + (WARM[i + 1][c] - v) * (x - i))).join()})`;
+  const next = SCALE.findIndex(([limit]) => km < limit);
+  if (next < 0) return 'rgb(0,0,0)';
+  const [from, a] = SCALE[next - 1], [to, b] = SCALE[next], x = (km - from) / (to - from);
+  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * x)).join()})`;
 }
-const FOUND = 'rgb(36,204,112)';
+const FOUND = 'rgb(255,92,214)'; // pink: not on the scale, so it can only mean "found"
 // Black or white text, whichever is easier to read on that colour
-const inkOn = color => { const [r, g, b] = color.match(/\d+/g); return r * 0.299 + g * 0.587 + b * 0.114 > 115 ? '#000' : '#fff'; };
+const inkOn = color => { const [r, g, b] = color.match(/\d+/g); return r * 0.299 + g * 0.587 + b * 0.114 > 105 ? '#000' : '#fff'; };
+
+// Small bar that explains the colours
+function legend() {
+  const end = SCALE.at(-1)[0], km = n => `${n.toLocaleString(locale[lang])} km`;
+  const steps = SCALE.map(([at, c]) => `rgb(${c.join()}) ${(at / end) * 100}%`);
+  return el('div', { class: 'legend' }, el('span', {}, km(0)), el('i', { style: `background:linear-gradient(90deg,${steps.join()})` }), el('span', {}, `${km(end)}+`));
+}
 
 async function play() {
   const date = dayKey();
@@ -223,7 +240,7 @@ async function play() {
     el('div', { class: 'globe' }, art(standArt), canvas, el('div', { class: 'zoom' },
       el('button', { 'aria-label': L.zoomIn, onclick: () => globe.zoom(1.5) }, '+'),
       el('button', { 'aria-label': L.zoomOut, onclick: () => globe.zoom(1 / 1.5) }, '−'))),
-    el('div', { class: 'side' }, modeSwitch(play), done, form, message, saveError, list, el('div', {}, giveUp))));
+    el('div', { class: 'side' }, modeSwitch(play), done, form, message, saveError, legend(), list, el('div', {}, giveUp))));
   const here = screen;
   globe = createGlobe(canvas, data, colors, cities && new Map(countries.map(c => [c.c, c.at])), route);
   message.textContent = game.guesses.length ? '' : L.start[kind];
@@ -363,15 +380,15 @@ async function scores() {
   const L = t(), today = dayKey();
   const who = me.guest ? ['guest'] : rivals;
   const active = open(topBar('scores', scores), el('p', { class: 'scores' }, L.loading));
-  let data, games;
-  try { [data, games] = await Promise.all([world, me.store.all(who)]); } catch (e) {
+  let games;
+  try { games = await me.store.all(who); } catch (e) {
     console.error(e);
-    if (active()) failed(() => world.then(() => scores(), () => location.reload()));
+    if (active()) failed(() => scores());
     return;
   }
   if (!active()) return;
   games = games.filter(g => modeOf(g) === mode);
-  const places = placesFor(data.countries), found = L.found[mode];
+  const found = L.found[mode];
 
   const iDone = games.some(g => g.player === me.id && g.date === today && g.status !== 'playing');
   // Nothing about today until you have finished it yourself
@@ -385,33 +402,24 @@ async function scores() {
 
   function draw() {
     const span = period(kind, offset, today);
-    const { dates, winners, stats } = summary(visible, who, span, today);
+    const { stats } = summary(visible, who, span, today);
     const [a, b] = who;
     const title = me.guest ? L.alone : stats[a].days === stats[b].days ? L.level : L.ahead(players[stats[a].days > stats[b].days ? a : b].name);
     const label = kind === 'month' ? day(span.start, { month: 'long', year: 'numeric' })
       : `${day(span.start, { day: 'numeric', month: 'short' })} – ${day(span.end, { day: 'numeric', month: 'short' })}`;
     const tab = k => el('button', { class: 'btn plain', 'aria-pressed': String(kind === k), onclick: () => { kind = k; offset = 0; draw(); } }, L[k]);
     const move = (n, name, sign, off) => el('button', { class: 'link', 'aria-label': name, disabled: off, onclick: () => { offset += n; draw(); } }, sign);
-    const head = corner => el('thead', {}, el('tr', {}, el('td', {}, corner), who.map(p => el('th', { scope: 'col', class: `p-${p}` }, !me.guest && el('span', { class: 'pill' }, players[p].name)))));
+    const head = el('thead', {}, el('tr', {}, el('td', {}), who.map(p => el('th', { scope: 'col', class: `p-${p}` }, !me.guest && el('span', { class: 'pill' }, players[p].name)))));
     const row = (key, show = v => v ?? '–', cls) => el('tr', { class: cls }, el('th', { scope: 'row' }, key === 'found' ? found : L[key]), who.map(p => el('td', {}, String(show(stats[p][key])))));
-    const result = (p, d) => {
-      const g = visible.find(x => x.player === p && x.date === d);
-      const said = !g || g.status === 'playing' ? '–' : g.status === 'lost' ? L.gaveUp : String(g.guesses.length);
-      return el('td', { class: !me.guest && winners[d] === p ? 'win' : null }, said);
-    };
     page.replaceChildren(
       modeSwitch(scores),
       el('h1', {}, title),
       el('div', { class: 'tabs' }, el('div', { class: 'row' }, tab('week'), tab('month')),
         el('div', { class: 'when' }, move(-1, L.previous, '‹', span.start <= first), el('span', {}, label), move(1, L.next, '›', offset === 0))),
-      el('div', { class: 'sheet' }, el('table', {}, head(''), el('tbody', {},
+      el('div', { class: 'sheet' }, el('table', {}, head, el('tbody', {},
         !me.guest && row('days', undefined, 'top-row'),
-        row('found'), row('average', v => v?.toLocaleString(locale[lang], { maximumFractionDigits: 1 }) ?? '–'), row('best'), row('streak')))),
-      el('h2', {}, L.byDay),
-      dates.length ? el('div', { class: 'sheet' }, el('table', {}, head(L.day), el('tbody', {}, dates.map(d => el('tr', {},
-        el('th', { scope: 'row' }, day(d, { weekday: 'short', day: 'numeric', month: 'short' }),
-          el('span', { class: 'sub' }, fullName(places[answerIndex(d, places.length, mode)], lang))),
-        who.map(p => result(p, d))))))) : el('p', {}, L.none));
+        row('found'), row('average', v => v?.toLocaleString(locale[lang], { maximumFractionDigits: 1 }) ?? '–'), row('best'),
+        offset === 0 && row('streak')))));
   }
 }
 
