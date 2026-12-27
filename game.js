@@ -7,10 +7,13 @@ const toDate = key => { const [y, m, d] = key.split('-').map(Number); return new
 export const addDays = (key, n) => { const d = toDate(key); d.setDate(d.getDate() + n); return dayKey(d); };
 const dayNumber = key => { const [y, m, d] = key.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / 864e5); };
 
+export const MODES = ['countries', 'capitals', 'shapes', 'flags'];
+const SEEDS = { countries: 20261223, capitals: 77001, shapes: 31337, flags: 90210 }; // changing one changes today's answer
+
 // Same date and mode = same answer for everyone. Each round of `n` days uses every country once, in a shuffled order.
 export function answerIndex(key, n, mode = 'countries') {
   const day = dayNumber(key), round = Math.floor(day / n);
-  let seed = round * 7919 + (mode === 'capitals' ? 77001 : 20261223);
+  let seed = round * 7919 + SEEDS[mode];
   const random = () => { // mulberry32
     seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -22,9 +25,13 @@ export function answerIndex(key, n, mode = 'countries') {
   return order[day % n];
 }
 
-// Countries games have no mode saved; capitals games do.
+// Flag game: which of the 6 tiles (3 across, 2 down) are open. One at the start and one more per guess, far apart
+// first. The starting tile depends on the answer, so it changes from day to day but is the same for everyone.
+export const openTiles = (answer, guesses) => [0, 5, 1, 3, 2, 4].map(t => (t + answer) % 6).slice(0, guesses + 1);
+
+// Countries games have no mode saved; the others do.
 export const modeOf = game => game.mode ?? 'countries';
-export const gameKey = (date, mode) => (mode === 'capitals' ? `${date}_capitals` : date);
+export const gameKey = (date, mode) => (mode === 'countries' ? date : `${date}_${mode}`);
 
 export function distance(dist, a, b) {
   if (a === b) return 0;

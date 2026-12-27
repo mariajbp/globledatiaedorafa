@@ -77,12 +77,12 @@ dialog .error { color: #7a1010; }
 .error:empty { display: none; }
 
 /* Top bar */
-.top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; max-width: 1240px; margin: auto; padding: 16px 20px; }
+.top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; max-width: 1240px; margin: 0 auto 20px; padding: 16px 20px; }
 .top nav { display: flex; margin-left: auto; }
 .link { border: 0; background: none; min-height: 44px; padding: 0 12px; font-size: 14px; }
 .link:hover { background: #fff; color: #000; }
 
-/* Countries | Capitals */
+/* Countries | Capitals | Shapes | Flags */
 .modes { display: flex; justify-self: start; border: 2px solid #fff; border-radius: 99px; padding: 3px; }
 .modes button { border: 0; background: none; min-height: 42px; padding: 0 18px; font-size: 14px; }
 .modes [aria-pressed=true] { background: #fff; color: #000; }
@@ -90,7 +90,14 @@ dialog .error { color: #7a1010; }
 /* Game */
 .game { max-width: 1240px; margin: auto; padding: 0 20px 32px; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(310px, 1fr); gap: 8px 48px; align-items: start; }
 /* Same proportions as the stand drawing: 100 wide, 108 high, globe of radius 40 centred on 50,47 */
-.globe { position: sticky; top: 12px; aspect-ratio: 100 / 108; width: min(100%, calc((100dvh - 124px) * 100 / 108)); margin: 0 auto; }
+.globe { position: sticky; top: 12px; aspect-ratio: 100 / 108; width: min(100%, calc((100dvh - 144px) * 100 / 108)); margin: 0 auto; }
+.shape { aspect-ratio: 1; width: min(100%, calc(100dvh - 144px)); }
+.shape svg { display: block; width: 100%; height: 100%; fill: #fff; }
+.shape.found svg { fill: #ff5cd6; }
+.flag { aspect-ratio: 4 / 3; width: min(92%, calc((100dvh - 144px) * 4 / 3)); margin-top: 24px; display: grid; grid-template: 1fr 1fr / repeat(3, 1fr); border-radius: 14px; overflow: hidden; }
+.flag img { position: absolute; width: 100%; height: 100%; }
+.flag i { position: relative; background: #1d1e22; border: 1px solid #7d818b; transition: opacity .5s; }
+.flag i.open { opacity: 0; }
 .stand { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 canvas { position: absolute; left: 9%; top: 5.556%; width: 82%; aspect-ratio: 1; border-radius: 50%; touch-action: none; cursor: grab; }
 canvas:active { cursor: grabbing; }
@@ -105,7 +112,7 @@ canvas:active { cursor: grabbing; }
 .options li[aria-selected=true], .options li:hover { background: var(--yellow); color: #000; }
 .message { margin: 0; min-height: 1.45em; }
 .guesses { list-style: none; margin: 0; padding: 0; }
-.guesses button { width: 100%; min-height: 48px; display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 7px 0; }
+.guesses li > * { width: 100%; min-height: 48px; display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 7px 0; }
 .guesses .pill { box-shadow: 0 0 0 1.5px #7d818b; } /* so black ones show on the black page */
 .legend { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--quiet); white-space: nowrap; }
 .legend i { flex: 1; height: 12px; border-radius: 99px; box-shadow: 0 0 0 1.5px #7d818b; }
@@ -139,23 +146,25 @@ thead .pill { background: var(--c); color: #000; }
 .sub { color: var(--quiet); font-size: 13px; }
 
 @media (max-width: 800px) and (orientation: portrait), (max-width: 560px) {
-  .top { padding: 14px 14px 4px; }
+  .top { padding: 14px 14px 4px; margin-bottom: 14px; }
   .top nav { order: 1; width: 100%; margin-left: -8px; }
   .game { grid-template-columns: minmax(0, 1fr); padding: 0 14px 28px; }
   .side { padding-top: 4px; }
   /* above the box, so the phone keyboard never covers them */
   .options { top: auto; bottom: calc(100% + 6px); }
   .globe { position: relative; top: 0; width: min(100%, 54dvh); }
+  .flag { margin-top: 8px; }
   .scores { padding: 8px 14px 40px; }
 }
 @media (max-width: 420px) {
   .link { padding: 0 8px; font-size: 13px; }
   .btn { padding: 0 18px; }
+  .modes button { padding: 0 11px; font-size: 13px; }
   body { font-size: 15px; }
   input { font-size: 16px; }
   th, td { padding: 12px 4px; }
   thead .pill { padding: 4px 10px; font-size: 13px; }
   .top-row td { font-size: 44px; }
 }
-@media (max-width: 360px) { .top .logo { font-size: 10.5px; } .link { padding: 0 5px; font-size: 12px; white-space: nowrap; } .top nav { margin-left: -5px; } }
+@media (max-width: 360px) { .modes button { padding: 0 8px; font-size: 12px; } .top .logo { font-size: 10.5px; } .link { padding: 0 5px; font-size: 12px; white-space: nowrap; } .top nav { margin-left: -5px; } }
 @media (prefers-reduced-motion: reduce) { .star { animation: none; } }

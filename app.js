@@ -1,9 +1,10 @@
 import { players } from './config.js';
-import { answerIndex, dayKey, dayWinner, distance, modeOf, normalize, period, summary } from './game.js';
+import { MODES, answerIndex, dayKey, dayWinner, distance, modeOf, normalize, openTiles, period, summary } from './game.js';
 import { capitals, capitalsPt } from './data/capitals.js';
 import { geoDistance } from './vendor/geo.js';
 import { browserStore, cloudReady, cloudStore } from './store.js';
 import { createGlobe } from './globe.js';
+import { shapePath } from './shape.js';
 import { browserLang, languages, locale, loginText, text } from './text.js';
 import { standArt, starArt, starPolygon } from './art.js';
 
@@ -13,7 +14,7 @@ world.catch(() => {}); // shown when a game starts
 
 // Who is playing: { id, store }. Guests never touch the database.
 let me, globe, screen = 0;
-let mode = 'countries'; // or 'capitals'
+let mode = 'countries'; // or another one of MODES
 const t = () => text[lang];
 const rivals = Object.keys(players);
 // The browser's language, until somebody picks another one here
@@ -151,15 +152,15 @@ function topBar(current, again) {
     langButton(again));
 }
 
-// Countries | Capitals
+// Countries | Capitals | Shapes | Flags
 function modeSwitch(again) {
-  return el('div', { class: 'modes', role: 'group', 'aria-label': t().which }, ['countries', 'capitals'].map(m =>
+  return el('div', { class: 'modes', role: 'group', 'aria-label': t().which }, MODES.map(m =>
     el('button', { 'aria-pressed': String(mode === m), onclick: () => { if (mode !== m) { mode = m; again(); } } }, t()[m])));
 }
 
-// What is being guessed: every country, or every capital. Both use the country code as id.
+// What can be guessed: every country, or every capital. Both use the country code as id.
 function placesFor(countries) {
-  return mode === 'countries' ? countries : countries.map(({ c, en, fr, pt }) => {
+  return mode !== 'capitals' ? countries : countries.map(({ c, en, fr, pt }) => {
     const [capEn, capFr, lat, lon, ...alt] = capitals[c];
     const [capPt = capEn, ...altPt] = capitalsPt[c] ?? [];
     return { c, en: capEn, fr: capFr, pt: capPt, alt: [...alt, ...altPt], at: [lon, lat], sub: { en, fr, pt } };
@@ -226,12 +227,14 @@ async function play() {
     return;
   }
   if (!active()) return;
-  game ??= { player: me.id, date, guesses: [], status: 'playing', ...(mode === 'capitals' && { mode }) };
+  game ??= { player: me.id, date, guesses: [], status: 'playing', ...(mode !== 'countries' && { mode }) };
 
-  const { dist } = data, kind = mode, cities = kind === 'capitals';
+  const { dist } = data, kind = mode, cities = kind === 'capitals', shapes = kind === 'shapes', flags = kind === 'flags';
   const countries = placesFor(data.countries);
   const L = t();
-  const answer = answerIndex(date, countries.length, kind);
+  // On this map the smallest countries are blocks of a few points, so they are never the shape to find
+  const pool = [...countries.keys()].filter(i => !shapes || !countries[i].small);
+  const answer = pool[answerIndex(date, pool.length, kind)];
   const index = new Map(countries.map((c, i) => [c.c, i]));
   const names = new Map(countries.flatMap(c => [c.en, c.fr, c.pt, ...c.alt].map(n => [normalize(n), c])));
   const byName = [...countries].sort((a, b) => a[lang].localeCompare(b[lang], lang));
@@ -240,6 +243,12 @@ async function play() {
   const colors = new Map(), route = [];
 
   const canvas = el('canvas', { role: 'img', 'aria-label': L.globe });
+  // Shapes and flags show a picture instead of the globe
+  const tiles = Array.from({ length: 6 }, () => el('i'));
+  const picture = shapes ? el('div', { class: 'globe shape', role: 'img', 'aria-label': L.shape },
+    art(`<svg viewBox="0 0 100 100"><path fill-rule="evenodd" d="${shapePath(data, countries[answer].c)}"/></svg>`))
+    : flags && el('div', { class: 'globe flag', role: 'img', 'aria-label': L.flag },
+      el('img', { src: `flags/${countries[answer].c}.svg`, alt: '', onerror: () => { if (here === screen) failed(play); } }), tiles);
   const message = el('p', { class: 'message', role: 'status' });
   const saveError = el('p', { class: 'error', role: 'alert' });
   const list = el('ol', { class: 'guesses', 'aria-label': L.results });
@@ -250,15 +259,15 @@ async function play() {
   const done = el('section', { class: 'done', hidden: true });
 
   open(topBar('play', play), el('div', { class: 'game' },
-    el('div', { class: 'globe' }, art(standArt), canvas, el('div', { class: 'zoom' },
+    picture || el('div', { class: 'globe' }, art(standArt), canvas, el('div', { class: 'zoom' },
       el('button', { 'aria-label': L.zoomIn, onclick: () => globe.zoom(1.5) }, '+'),
       el('button', { 'aria-label': L.zoomOut, onclick: () => globe.zoom(1 / 1.5) }, '−'))),
     el('div', { class: 'side' }, modeSwitch(play), done, form, message, saveError, legend(), list, el('div', {}, giveUp))));
   const here = screen;
-  globe = createGlobe(canvas, data, colors, cities && new Map(countries.map(c => [c.c, c.at])), route);
+  if (!picture) globe = createGlobe(canvas, data, colors, cities && new Map(countries.map(c => [c.c, c.at])), route);
   message.textContent = game.guesses.length ? '' : L.start[kind];
   refresh();
-  if (game.guesses.length) globe.show(countries[index.get(game.guesses.at(-1))].at);
+  if (game.guesses.length) globe?.show(countries[index.get(game.guesses.at(-1))].at);
   if (game.status !== 'playing') finish();
   else if (matchMedia('(hover: hover)').matches) input.focus();
 
@@ -316,7 +325,7 @@ async function play() {
     game = { ...game, guesses: [...game.guesses, c.c], status: won ? 'won' : 'playing' };
     message.textContent = won ? '' : km(c.c) === 0 && !cities ? L.touching(c[lang]) : L.away(c[lang], showKm(km(c.c)));
     changed();
-    globe.show(c.at);
+    globe?.show(c.at);
     if (won) confetti();
   }
   function askGiveUp() {
@@ -328,7 +337,7 @@ async function play() {
           game = { ...game, status: 'lost' };
           message.textContent = '';
           changed();
-          globe.show(countries[answer].at);
+          globe?.show(countries[answer].at);
         } }, L.giveUp))));
     app.append(dialog);
     dialog.showModal();
@@ -351,11 +360,14 @@ async function play() {
     for (const c of game.guesses) colors.set(c, index.get(c) === answer ? FOUND : heat(km(c)));
     if (game.status === 'lost') colors.set(countries[answer].c, FOUND);
     route.splice(0, route.length, ...game.guesses.map(c => ({ at: countries[index.get(c)].at, color: colors.get(c) })));
-    globe.draw();
+    globe?.draw();
+    if (picture) picture.classList.toggle('found', game.status !== 'playing');
+    const open = openTiles(answer, game.guesses.length);
+    tiles.forEach((tile, i) => tile.classList.toggle('open', game.status !== 'playing' || open.includes(i)));
     const last = game.guesses.at(-1);
     list.replaceChildren(...[...game.guesses].sort((a, b) => (index.get(b) === answer) - (index.get(a) === answer) || km(a) - km(b)).map(c => {
       const country = countries[index.get(c)];
-      return el('li', { class: c === last ? 'last' : null }, el('button', { onclick: () => globe.show(country.at) },
+      return el('li', { class: c === last ? 'last' : null }, el(picture ? 'div' : 'button', { onclick: () => globe?.show(country.at) },
         el('span', { class: 'pill', style: `background:${colors.get(c)};color:${inkOn(colors.get(c))}` }, country[lang]),
         cities && el('span', { class: 'sub' }, country.sub[lang]),
         el('span', { class: 'km' }, index.get(c) === answer ? '★' : showKm(km(c)))));
@@ -364,8 +376,12 @@ async function play() {
 
   async function finish(saving) {
     form.hidden = giveUp.hidden = message.hidden = true;
-    const otherGame = cities ? 'countries' : 'capitals';
-    const next = el('button', { class: 'btn plain', hidden: true, onclick: () => { mode = otherGame; play(); } }, L.playOther[otherGame]);
+    // The other games of today, unless they are finished too
+    const next = MODES.filter(m => m !== kind).map(m => {
+      const button = el('button', { class: 'btn plain', hidden: true, onclick: () => { mode = m; play(); } }, L.playOther[m]);
+      me.store.load(me.id, date, m).then(g => { button.hidden = Boolean(g && g.status !== 'playing'); }, console.error);
+      return button;
+    });
     const rival = el('p', {}), verdict = el('p', { class: 'win-text' });
     done.replaceChildren(
       el('h2', {}, game.status === 'won' ? L.won(game.guesses.length) : L.lost),
@@ -374,7 +390,6 @@ async function play() {
       el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => scores() }, me.guest ? L.myScores : L.scores), next));
     done.hidden = false;
     done.classList.toggle('lost', game.status === 'lost');
-    me.store.load(me.id, date, otherGame).then(g => { next.hidden = Boolean(g && g.status !== 'playing'); }, console.error);
     if (me.guest) return;
     const other = rivals.find(p => p !== me.id), name = players[other].name;
     try {

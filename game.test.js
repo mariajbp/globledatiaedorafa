@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { browserLang, languages, loginText, text } from './text.js';
 import { capitals, capitalsPt } from './data/capitals.js';
-import { answerIndex, gameKey, addDays, dayWinner, distance, normalize, period, streak, summary } from './game.js';
+import { shapePath } from './shape.js';
+import { MODES, answerIndex, gameKey, addDays, dayWinner, distance, normalize, openTiles, period, streak, summary } from './game.js';
 
 const g = (player, date, n, status = 'won') => ({ player, date, guesses: Array(n).fill('FR'), status });
 const P = ['maria', 'rafael'], today = '2026-12-23';
@@ -76,6 +77,30 @@ test('capitals: one per country, unique names, separate daily answer', () => {
   for (let i = 0; i < 100; i++) same += answerIndex(addDays(today, i), 197) === answerIndex(addDays(today, i), 197, 'capitals');
   assert.ok(same < 5);
   assert.notEqual(gameKey(today, 'capitals'), gameKey(today, 'countries'));
+});
+
+test('shapes: every possible answer can be drawn, without far territories', () => {
+  const w = JSON.parse(fs.readFileSync(new URL('./data/world.json', import.meta.url)));
+  for (const { c, small } of w.countries) if (!small) assert.match(shapePath(w, c), /^M[^a-z]+Z$/, c);
+  const pieces = c => shapePath(w, c).split('M').length - 1;
+  const all = c => w.topo.objects.countries.geometries.find(g => g.id === c).arcs.length;
+  assert.ok(pieces('FR') < all('FR')); // no French Guiana
+  assert.ok(pieces('US') < all('US')); // no Alaska
+  assert.equal(pieces('ID'), all('ID')); // islands in a chain all stay
+  assert.equal(new Set(MODES.map(m => gameKey(today, m))).size, MODES.length);
+  assert.equal(gameKey(today, 'countries'), today); // old games keep their names
+  assert.equal(gameKey(today, 'capitals'), `${today}_capitals`);
+  for (const l of Object.values(text)) for (const v of Object.values(l)) if (v.countries) assert.deepEqual(Object.keys(v), MODES);
+});
+
+test('flags: a picture for every country, and one more tile per guess until all are open', () => {
+  const w = JSON.parse(fs.readFileSync(new URL('./data/world.json', import.meta.url)));
+  for (const { c } of w.countries) assert.ok(fs.existsSync(new URL(`./flags/${c}.svg`, import.meta.url)), c);
+  for (let answer = 0; answer < 197; answer++) for (let n = 0; n < 9; n++) {
+    const open = openTiles(answer, n);
+    assert.equal(new Set(open).size, Math.min(6, n + 1));
+    assert.ok(open.every(t => t >= 0 && t < 6));
+  }
 });
 
 test('language follows the browser, and every language has every text', () => {
