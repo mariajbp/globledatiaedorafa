@@ -200,6 +200,19 @@ function legend() {
   return el('div', { class: 'legend' }, el('span', {}, km(0)), el('i', { style: `background:linear-gradient(90deg,${steps.join()})` }), el('span', {}, `${km(end)}+`));
 }
 
+// Bars and dots like the ones on the login stars, falling once over the page
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const colors = ['lavender', 'orange', 'blue', 'green', 'yellow'], some = (a, b) => a + Math.random() * (b - a);
+  const box = el('div', { class: 'confetti', 'aria-hidden': 'true' }, Array.from({ length: 120 }, (_, i) =>
+    el('i', { class: i % 2 ? 'dot' : null, style: `left:${some(0, 100)}%;background:var(--${colors[i % colors.length]})` })));
+  document.body.append(box);
+  for (const bit of box.children) bit.animate(
+    [{ transform: 'translateY(-5vh)' }, { transform: `translate(${some(-15, 15)}vw, 110vh) rotate(${some(-900, 900)}deg)` }],
+    { duration: some(1800, 3500), delay: some(0, 700), easing: 'cubic-bezier(.3, .2, .7, 1)', fill: 'both' });
+  setTimeout(() => box.remove(), 4300);
+}
+
 async function play() {
   const date = dayKey();
   const active = open(topBar('play', play), el('p', { class: 'scores' }, t().loading));
@@ -304,6 +317,7 @@ async function play() {
     message.textContent = won ? '' : km(c.c) === 0 && !cities ? L.touching(c[lang]) : L.away(c[lang], showKm(km(c.c)));
     changed();
     globe.show(c.at);
+    if (won) confetti();
   }
   function askGiveUp() {
     const dialog = el('dialog', { 'aria-labelledby': 'sure', onclose: () => dialog.remove() },
