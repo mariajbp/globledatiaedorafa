@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { browserLang, languages, loginText, text } from './text.js';
 import { capitals, capitalsPt } from './data/capitals.js';
 import { shapePath } from './shape.js';
-import { MODES, answerIndex, gameKey, addDays, dayWinner, distance, normalize, openTiles, period, streak, summary } from './game.js';
+import { MODES, answerIndex, gameKey, addDays, dayWinner, distance, neighbours, normalize, openTiles, period, streak, summary, territoryBorder } from './game.js';
 
 const g = (player, date, n, status = 'won') => ({ player, date, guesses: Array(n).fill('FR'), status });
 const P = ['maria', 'rafael'], today = '2026-12-23';
@@ -101,6 +101,19 @@ test('flags: a picture for every country, and one more tile per guess until all 
     assert.equal(new Set(open).size, Math.min(6, n + 1));
     assert.ok(open.every(t => t >= 0 && t < 6));
   }
+});
+
+test('neighbours: borders are right, and territory borders are free', () => {
+  const w = JSON.parse(fs.readFileSync(new URL('./data/world.json', import.meta.url)));
+  const codes = w.countries.map(c => c.c), of = c => neighbours(w.dist, codes.indexOf(c), codes.length).map(i => codes[i]).sort().join();
+  assert.equal(of('PT'), 'ES');
+  assert.equal(of('ES'), 'AD,FR,PT');
+  assert.equal(of('FR'), 'AD,BE,CH,DE,ES,IT,LU,MC');
+  assert.equal(of('ZW'), 'BW,MZ,ZA,ZM');
+  assert.equal(of('JP'), '');
+  assert.equal(of('CN').split(',').length, 14);
+  assert.ok(territoryBorder('MA', 'ES') && territoryBorder('ES', 'MA') && !territoryBorder('ES', 'FR'));
+  for (const c of codes) for (const n of of(c).split(',')) assert.ok(!territoryBorder(c, n), `${c}-${n} is both`);
 });
 
 test('language follows the browser, and every language has every text', () => {

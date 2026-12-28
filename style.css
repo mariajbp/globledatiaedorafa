@@ -82,19 +82,20 @@ dialog .error { color: #7a1010; }
 .link { border: 0; background: none; min-height: 44px; padding: 0 12px; font-size: 14px; }
 .link:hover { background: #fff; color: #000; }
 
-/* Countries | Capitals | Shapes | Flags */
-.modes { display: flex; justify-self: start; border: 2px solid #fff; border-radius: 99px; padding: 3px; }
-.modes button { border: 0; background: none; min-height: 42px; padding: 0 18px; font-size: 14px; }
+/* Countries | Capitals | Shapes | Flags | Neighbours. Takes two rows when there is no room for one. */
+.modes { display: flex; flex-wrap: wrap; justify-self: start; border: 2px solid #fff; border-radius: 28px; padding: 3px; }
+.modes button { flex: 1 0 auto; border: 0; background: none; min-height: 42px; padding: 0 12px; font-size: 14px; }
 .modes [aria-pressed=true] { background: #fff; color: #000; }
 
 /* Game */
 .game { max-width: 1240px; margin: auto; padding: 0 20px 32px; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(310px, 1fr); gap: 8px 48px; align-items: start; }
+.game .modes { grid-column: 1 / -1; margin-bottom: 32px; } /* with the grid gap: as far from the globe as from the logo */
 /* Same proportions as the stand drawing: 100 wide, 108 high, globe of radius 40 centred on 50,47 */
-.globe { position: sticky; top: 12px; aspect-ratio: 100 / 108; width: min(100%, calc((100dvh - 144px) * 100 / 108)); margin: 0 auto; }
-.shape { aspect-ratio: 1; width: min(100%, calc(100dvh - 144px)); }
+.globe { position: sticky; top: 12px; aspect-ratio: 100 / 108; width: min(100%, max(250px, calc((100dvh - 236px) * 100 / 108))); margin: 0 auto; }
+.shape { aspect-ratio: 1; width: min(100%, max(250px, calc(100dvh - 236px))); }
 .shape svg { display: block; width: 100%; height: 100%; fill: #fff; }
 .shape.found svg { fill: #ff5cd6; }
-.flag { aspect-ratio: 4 / 3; width: min(92%, calc((100dvh - 144px) * 4 / 3)); margin-top: 24px; display: grid; grid-template: 1fr 1fr / repeat(3, 1fr); border-radius: 14px; overflow: hidden; }
+.flag { aspect-ratio: 4 / 3; width: min(92%, calc((100dvh - 236px) * 4 / 3)); display: grid; grid-template: 1fr 1fr / repeat(3, 1fr); border-radius: 14px; overflow: hidden; }
 .flag img { position: absolute; width: 100%; height: 100%; }
 .flag i { position: relative; background: #1d1e22; border: 1px solid #7d818b; transition: opacity .5s; }
 .flag i.open { opacity: 0; }
@@ -104,12 +105,13 @@ canvas:active { cursor: grabbing; }
 .zoom { position: absolute; right: 0; bottom: 0; display: grid; gap: 6px; }
 .zoom button { width: 44px; height: 44px; border: 2px solid #fff; border-radius: 50%; background: #000; font-size: 20px; line-height: 1; padding: 0; }
 .zoom button:hover { background: #fff; color: #000; }
-.side { display: grid; gap: 16px; padding-top: 8px; min-width: 0; }
+.side { display: grid; gap: 16px; min-width: 0; }
 .guess { position: relative; display: flex; gap: 8px; }
 .guess > div { flex: 1; min-width: 0; }
 .options { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; right: 0; margin: 0; padding: 8px; list-style: none; background: #000; border: 2px solid #fff; border-radius: 28px; }
 .options li { padding: 10px 14px; border-radius: 99px; cursor: pointer; }
 .options li[aria-selected=true], .options li:hover { background: var(--yellow); color: #000; }
+.task { font-size: 20px; line-height: 1.25; }
 .message { margin: 0; min-height: 1.45em; }
 .guesses { list-style: none; margin: 0; padding: 0; }
 .guesses li > * { width: 100%; min-height: 48px; display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 7px 0; }
@@ -153,7 +155,7 @@ thead .pill { background: var(--c); color: #000; }
   /* above the box, so the phone keyboard never covers them */
   .options { top: auto; bottom: calc(100% + 6px); }
   .globe { position: relative; top: 0; width: min(100%, 54dvh); }
-  .flag { margin-top: 8px; }
+  .game .modes { margin-bottom: 26px; }
   .scores { padding: 8px 14px 40px; }
 }
 @media (max-width: 420px) {

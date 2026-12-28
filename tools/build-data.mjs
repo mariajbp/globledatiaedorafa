@@ -68,6 +68,7 @@ for (let i = 0; i < P.length; i++) for (let j = 0; j < i; j++) {
 // Countries inside another one, or whose borders were drawn with different points
 const at = (a, b) => { const [i, j] = [CODES.indexOf(a), CODES.indexOf(b)].sort((x, y) => y - x); return i * (i - 1) / 2 + j; };
 for (const [a, b] of [['VA', 'IT'], ['SM', 'IT'], ['MC', 'FR'], ['LS', 'ZA']]) dist[at(a, b)] = 0;
+dist[at('NA', 'ZW')] = 1; // they come within 200 m but don't touch
 
 let topo = topology({ countries: { type: 'FeatureCollection', features: [...feats.values()] } });
 topo = presimplify(topo);

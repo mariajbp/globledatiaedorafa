@@ -7,8 +7,8 @@ const toDate = key => { const [y, m, d] = key.split('-').map(Number); return new
 export const addDays = (key, n) => { const d = toDate(key); d.setDate(d.getDate() + n); return dayKey(d); };
 const dayNumber = key => { const [y, m, d] = key.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / 864e5); };
 
-export const MODES = ['countries', 'capitals', 'shapes', 'flags'];
-const SEEDS = { countries: 20261223, capitals: 77001, shapes: 31337, flags: 90210 }; // changing one changes today's answer
+export const MODES = ['countries', 'capitals', 'shapes', 'flags', 'neighbours'];
+const SEEDS = { countries: 20261223, capitals: 77001, shapes: 31337, flags: 90210, neighbours: 5150 }; // changing one changes today's answer
 
 // Same date and mode = same answer for everyone. Each round of `n` days uses every country once, in a shuffled order.
 export function answerIndex(key, n, mode = 'countries') {
@@ -28,6 +28,13 @@ export function answerIndex(key, n, mode = 'countries') {
 // Flag game: which of the 6 tiles (3 across, 2 down) are open. One at the start and one more per guess, far apart
 // first. The starting tile depends on the answer, so it changes from day to day but is the same for everyone.
 export const openTiles = (answer, guesses) => [0, 5, 1, 3, 2, 4].map(t => (t + answer) % 6).slice(0, guesses + 1);
+
+// Positions of the countries that share a border with this one
+export const neighbours = (dist, i, n) => Array.from({ length: n }, (_, j) => j).filter(j => j !== i && distance(dist, i, j) === 0);
+// Borders that only exist through a small or faraway territory (Ceuta, French Guiana, Gibraltar, Saint Martin,
+// Akrotiri, Hans Island). The map doesn't count them, so in the neighbours game these guesses are free.
+const TERRITORIES = ['ES-MA', 'BR-FR', 'FR-SR', 'ES-GB', 'FR-NL', 'CY-GB', 'CA-DK'];
+export const territoryBorder = (a, b) => TERRITORIES.includes([a, b].sort().join('-'));
 
 // Countries games have no mode saved; the others do.
 export const modeOf = game => game.mode ?? 'countries';
